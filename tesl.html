@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>直式乘法練習（手機優化版）</title>
+    <style>
+        :root {
+            /* 調整：將單元格大小縮小，以減少整體寬高 */
+            --cell-size: 40px; 
+            /* 調整：縮小間距 */
+            --gap-size: 3px; 
+            --primary-color: #007bff;
+            --bg-color: #f0f4f8;
+            --carry-bg-step1: #fff9c4;
+            --carry-bg-step2: #e1f5fe;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+
+        h2 { margin: 10px 0; color: #333; font-size: 1.1rem; }
+
+        .math-container {
+            background: white;
+            padding: 15px 10px; 
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            margin-bottom: 150px; 
+            position: relative;
+            z-index: 1;
+        }
+
+        .grid-board {
+            display: grid;
+            grid-template-columns: repeat(5, var(--cell-size)); 
+            gap: var(--gap-size);
+            justify-content: center;
+            margin-bottom: 10px; 
+        }
+
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem; 
+            font-weight: bold;
+            border-radius: 5px;
+            user-select: none;
+        }
+
+        .num-static { color: #333; }
+        .operator { color: #666; font-family: monospace; font-size: 1.2rem; } 
+
+        .input-cell {
+            background-color: white;
+            border: 2px solid #ddd;
+            color: #333;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .input-cell.active {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.2); 
+            background-color: #fff;
+        }
+
+        .input-cell.error-frame {
+            border: 2px solid #dc3545 !important;
+            background-color: #fff5f5 !important;
+            animation: shake 0.4s;
+        }
+
+        .carry-cell {
+            height: 25px; 
+            font-size: 0.9rem; 
+            border: 1px dashed #ccc;
+            margin-bottom: 1px; 
+        }
+        .carry-step1 { background-color: var(--carry-bg-step1); color: #d84315; }
+        .carry-step2 { background-color: var(--carry-bg-step2); color: #0277bd; }
+
+        .divider {
+            grid-column: 1 / -1; 
+            height: 1px; 
+            background-color: #333;
+            margin: 3px 0; 
+        }
+
+        .readonly {
+            background-color: #f5f5f5;
+            color: #aaa;
+            border: 1px solid #eee;
+            pointer-events: none;
+        }
+
+        .btn-group {
+            display: flex;
+            justify-content: center;
+            gap: 10px; 
+            margin-top: 10px; 
+        }
+
+        .btn-action {
+            padding: 8px 15px; 
+            font-size: 0.9rem; 
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .btn-ans {
+            background-color: #e9ecef;
+            color: #495057;
+        }
+        .btn-ans:hover { background-color: #dae0e5; }
+
+        .btn-check {
+            background-color: #28a745;
+            color: white;
+        }
+        .btn-check:hover { background-color: #1e7e34; }
+        
+        /* 鍵盤部分維持不變 */
+        .keypad-container {
+            position: fixed;
+            bottom: -300px; 
+            left: 0;
+            width: 100%;
+            background-color: #fff;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            transition: bottom 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            padding-bottom: 5px; 
+            z-index: 100;
+            max-height: 35vh; 
+            overflow: hidden;
+        }
+        .keypad-container.show { bottom: 0; }
+
+        .keypad-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 15px; 
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #eee;
+            color: #666;
+            font-size: 0.8rem; 
+        }
+
+        .keypad-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px; 
+            padding: 5px; 
+        }
+
+        .key-btn {
+            background-color: #fff;
+            border: 1px solid #ddd;
+            border-radius: 5px; 
+            padding: 7px 0; 
+            font-size: 1.1rem; 
+            text-align: center;
+            box-shadow: 0 1px 0 #eee; 
+            cursor: pointer;
+        }
+        .key-btn:active { background-color: #e2e6ea; transform: translateY(1px); box-shadow: none; }
+        .key-btn.bg-gray { background-color: #f1f3f5; font-size: 1.0rem; }
+        .key-btn.bg-blue { background-color: var(--primary-color); color: white; border-color: #0056b3; box-shadow: 0 1px 0 #0056b3; }
+
+        /* 成功動畫與遮罩保持不變 */
+        #success-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.7);
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+            z-index: 1000; visibility: hidden; opacity: 0; transition: opacity 0.3s;
+        }
+        #success-overlay.visible { visibility: visible; opacity: 1; }
+        .success-content {
+            background: white; padding: 25px; border-radius: 20px; text-align: center;
+            transform: scale(0.5); transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #success-overlay.visible .success-content { transform: scale(1); }
+        .success-icon { font-size: 60px; color: #28a745; margin-bottom: 5px; display: block; }
+
+        @keyframes shake {
+            0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); } 100% { transform: translateX(0); }
+        }
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <h2>三位數 × 二位數</h2>
+
+    <div class="math-container">
+        <div class="grid-board">
+            
+            <div class="cell input-cell carry-cell carry-step2" id="c2_4" data-step="carry2" data-pos="4"></div> 
+            <div class="cell input-cell carry-cell carry-step2" id="c2_3" data-step="carry2" data-pos="3"></div> 
+            <div class="cell input-cell carry-cell carry-step2" id="c2_2" data-step="carry2" data-pos="2"></div> 
+            <div class="cell"></div> 
+            <div class="cell"></div> 
+            
+            <div class="cell"></div>
+            <div class="cell input-cell carry-cell carry-step1" id="c1_3" data-step="carry1" data-pos="3"></div>
+            <div class="cell input-cell carry-cell carry-step1" id="c1_2" data-step="carry1" data-pos="2"></div> 
+            <div class="cell input-cell carry-cell carry-step1" id="c1_1" data-step="carry1" data-pos="1"></div>
+            <div class="cell"></div> 
+            
+            <div class="cell"></div>
+            <div class="cell"></div>
+            <div class="cell num-static" id="n1_2"></div> 
+            <div class="cell num-static" id="n1_1"></div> 
+            <div class="cell num-static" id="n1_0"></div> 
+            
+            <div class="cell"></div>
+            <div class="cell operator">×</div>
+            <div class="cell"></div>
+            <div class="cell num-static" id="n2_1"></div> 
+            <div class="cell num-static" id="n2_0"></div> 
+            
+            <div class="divider"></div>
+
+            <div class="cell"></div>
+            <div class="cell input-cell" id="s1_3" data-step="step1" data-pos="3"></div> 
+            <div class="cell input-cell" id="s1_2" data-step="step1" data-pos="2"></div> 
+            <div class="cell input-cell" id="s1_1" data-step="step1" data-pos="1"></div> 
+            <div class="cell input-cell" id="s1_0" data-step="step1" data-pos="0"></div> 
+            
+            <div class="cell input-cell" id="s2_4" data-step="step2" data-pos="4"></div> 
+            <div class="cell input-cell" id="s2_3" data-step="step2" data-pos="3"></div> 
+            <div class="cell input-cell" id="s2_2" data-step="step2" data-pos="2"></div> 
+            <div class="cell input-cell" id="s2_1" data-step="step2" data-pos="1"></div> 
+            <div class="cell readonly">0</div> 
+            
+            <div class="divider"></div>
+
+            <div class="cell input-cell" id="res_4" data-step="result" data-pos="4"></div> 
+            <div class="cell input-cell" id="res_3" data-step="result" data-pos="3"></div> 
+            <div class="cell input-cell" id="res_2" data-step="result" data-pos="2"></div> 
+            <div class="cell input-cell" id="res_1" data-step="result" data-pos="1"></div> 
+            <div class="cell input-cell" id="res_0" data-step="result" data-pos="0"></div> 
+
+        </div>
+
+        <div class="btn-group">
+            <button class="btn-action btn-ans" onclick="showAnswer()">偷看答案</button>
+            <button class="btn-action btn-check" onclick="checkAllAnswers()">檢查答案</button>
+        </div>
+    </div>
+
+    <div id="success-overlay">
+        <div class="success-content">
+            <span class="success-icon">🎉</span>
+            <h2 style="font-size: 1.5rem; color: #333; margin: 5px 0;">太棒了！</h2>
+            <p style="color: #666; font-size: 1.0rem;">答案完全正確！</p>
+            <button class="btn-action btn-next" style="width: 100%; margin-top: 10px;" onclick="nextProblem()">下一題</button>
+        </div>
+    </div>
+
+    <div class="keypad-container" id="keypad">
+        <div class="keypad-header">
+            <span id="keypad-hint">請點選上方格子輸入數字</span>
+            <span style="color: #007bff; cursor: pointer;" onclick="closeKeypad()">▼ 收起</span>
+        </div>
+        <div class="keypad-grid">
+            <div class="key-btn" onclick="pressKey(1)">1</div>
+            <div class="key-btn" onclick="pressKey(2)">2</div>
+            <div class="key-btn" onclick="pressKey(3)">3</div>
+            <div class="key-btn" onclick="pressKey(4)">4</div>
+            <div class="key-btn" onclick="pressKey(5)">5</div>
+            <div class="key-btn" onclick="pressKey(6)">6</div>
+            <div class="key-btn" onclick="pressKey(7)">7</div>
+            <div class="key-btn" onclick="pressKey(8)">8</div>
+            <div class="key-btn" onclick="pressKey(9)">9</div>
+            <div class="key-btn bg-gray" onclick="pressKey('del')">⌫</div>
+            <div class="key-btn" onclick="pressKey(0)">0</div>
+            <div class="key-btn bg-blue" onclick="closeKeypad()">OK</div>
+        </div>
+    </div>
+
+    <script>
+        let num1, num2;
+        let activeCell = null;
+        let answers = {
+            carry1: {}, step1: {}, carry2: {}, step2: {}, result: {}
+        };
+
+        window.onload = function() {
+            initProblem();
+            setupGridInteractions();
+        };
+
+        function setupGridInteractions() {
+            const inputs = document.querySelectorAll('.input-cell');
+            inputs.forEach(cell => {
+                cell.addEventListener('click', function() {
+                    setActiveCell(this);
+                });
+            });
+        }
+
+        function setActiveCell(cell) {
+            if (activeCell) activeCell.classList.remove('active');
+            cell.classList.remove('error-frame');
+            activeCell = cell;
+            activeCell.classList.add('active');
+            document.getElementById('keypad').classList.add('show');
+            
+            let hint = "輸入數字";
+            if (cell.classList.contains('carry-cell')) hint = "填入進位數字 (可選)";
+            document.getElementById('keypad-hint').textContent = hint;
+
+            setTimeout(() => {
+                cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 300); 
+        }
+
+        function closeKeypad() {
+            document.getElementById('keypad').classList.remove('show');
+            if (activeCell) {
+                activeCell.classList.remove('active');
+                activeCell = null;
+            }
+        }
+
+        function pressKey(key) {
+            if (!activeCell) return;
+            activeCell.classList.remove('error-frame');
+            if (key === 'del') {
+                activeCell.textContent = '';
+            } else {
+                activeCell.textContent = key;
+            }
+        }
+
+        /**
+         * 檢查答案的主要函數 (已加入檢查邏輯)
+         */
+        function checkAllAnswers() {
+            // 加入除錯日誌，確認函數有被執行
+            console.log("檢查答案按鈕已點擊，開始檢查..."); 
+
+            closeKeypad();
+            let allCorrect = true;
+            let hasInput = false;
+
+            document.querySelectorAll('.input-cell').forEach(cell => {
+                const step = cell.dataset.step;
+                const pos = parseInt(cell.dataset.pos);
+                
+                const userValStr = cell.textContent.trim();
+                const userVal = userValStr === '' ? null : parseInt(userValStr);
+                const correctVal = answers[step][pos]; 
+
+                if (userVal !== null) hasInput = true;
+
+                let isCellCorrect = false;
+
+                if (step === 'carry1' || step === 'carry2') {
+                    // 進位格邏輯
+                    if (userVal === null) {
+                        isCellCorrect = true; 
+                    } else if (correctVal === undefined || correctVal === 0) {
+                        if (userVal === 0) isCellCorrect = true; 
+                        else isCellCorrect = false;
+                    } else {
+                        if (userVal === correctVal) isCellCorrect = true;
+                        else isCellCorrect = false;
+                    }
+                } else {
+                    // 非進位格 (Step1, Step2, Result)
+                    if (correctVal === undefined) {
+                        if (userVal === null || userVal === 0) isCellCorrect = true; 
+                        else isCellCorrect = false;
+                    } else {
+                        if (userVal !== null && userVal === correctVal) isCellCorrect = true;
+                        else isCellCorrect = false;
+                    }
+                }
+
+                if (isCellCorrect) {
+                    cell.classList.remove('error-frame');
+                } else {
+                    cell.classList.add('error-frame');
+                    allCorrect = false;
+                }
+            });
+
+            if (!hasInput) {
+                // 如果沒有任何輸入，發出警告
+                alert("請先填寫答案再檢查喔！");
+                return;
+            }
+
+            if (allCorrect) {
+                launchSuccess();
+            }
+        }
+        
+        function showAnswer() {
+            closeKeypad();
+            document.querySelectorAll('.input-cell').forEach(cell => {
+                const step = cell.dataset.step;
+                const pos = parseInt(cell.dataset.pos);
+                const correctVal = answers[step][pos];
+
+                if (correctVal !== undefined) {
+                    cell.textContent = correctVal;
+                } else if (cell.classList.contains('carry-cell')) {
+                    cell.textContent = ''; 
+                } else {
+                    cell.textContent = ''; 
+                }
+                cell.classList.remove('error-frame');
+            });
+        }
+
+        function launchSuccess() {
+            const overlay = document.getElementById('success-overlay');
+            overlay.classList.add('visible');
+            createConfetti();
+        }
+
+        function nextProblem() {
+            document.getElementById('success-overlay').classList.remove('visible');
+            document.querySelectorAll('.confetti').forEach(e => e.remove());
+            initProblem();
+        }
+
+        function createConfetti() {
+            const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff', '#00ffff'];
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                confetti.style.top = -10 + 'px';
+                document.getElementById('success-overlay').appendChild(confetti);
+            }
+        }
+
+        function initProblem() {
+            document.querySelectorAll('.input-cell').forEach(c => {
+                c.textContent = '';
+                // 確保重新生成題目時，正確設置 carry-cell 的類別
+                c.className = 'cell input-cell' + 
+                              (c.id.startsWith('c1_') ? ' carry-cell carry-step1' : '') +
+                              (c.id.startsWith('c2_') ? ' carry-cell carry-step2' : '');
+            });
+            closeKeypad();
+
+            num1 = Math.floor(Math.random() * 900) + 100; 
+            num2 = Math.floor(Math.random() * 90) + 10;   
+            
+            document.getElementById('n1_2').textContent = Math.floor(num1 / 100);
+            document.getElementById('n1_1').textContent = Math.floor((num1 % 100) / 10);
+            document.getElementById('n1_0').textContent = num1 % 10;
+            document.getElementById('n2_1').textContent = Math.floor(num2 / 10);
+            document.getElementById('n2_0').textContent = num2 % 10;
+
+            calculateAnswers();
+        }
+
+        function calculateAnswers() {
+            answers = { carry1: {}, step1: {}, carry2: {}, step2: {}, result: {} };
+            
+            const n1_arr = [num1 % 10, Math.floor((num1 % 100) / 10), Math.floor(num1 / 100)]; 
+            const n2_0 = num2 % 10; 
+            const n2_1 = Math.floor(num2 / 10); 
+
+            // Step 1: n1 * n2_0 (黃色進位格 c1_3, c1_2, c1_1)
+            let c1 = 0;
+            let val = n1_arr[0] * n2_0; 
+            answers.step1[0] = val % 10;
+            c1 = Math.floor(val / 10); 
+            if(c1 > 0) answers.carry1[1] = c1; 
+            
+            val = n1_arr[1] * n2_0 + c1;
+            answers.step1[1] = val % 10;
+            c1 = Math.floor(val / 10); 
+            if(c1 > 0) answers.carry1[2] = c1; 
+            
+            val = n1_arr[2] * n2_0 + c1;
+            answers.step1[2] = val % 10;
+            c1 = Math.floor(val / 10); 
+            if(c1 > 0) {
+                answers.carry1[3] = c1; 
+                answers.step1[3] = c1 % 10;
+            }
+
+            // Step 2: n1 * n2_1 (藍色進位格 c2_4, c2_3, c2_2)
+            let c2 = 0;
+            
+            val = n1_arr[0] * n2_1; 
+            answers.step2[1] = val % 10; 
+            c2 = Math.floor(val / 10); 
+            if(c2 > 0) answers.carry2[2] = c2; 
+
+            val = n1_arr[1] * n2_1 + c2; 
+            answers.step2[2] = val % 10; 
+            c2 = Math.floor(val / 10); 
+            if(c2 > 0) answers.carry2[3] = c2; 
+
+            val = n1_arr[2] * n2_1 + c2; 
+            answers.step2[3] = val % 10; 
+            c2 = Math.floor(val / 10); 
+            if(c2 > 0) {
+                answers.carry2[4] = c2; 
+                answers.step2[4] = c2; 
+            }
+            
+            // Result
+            const total = num1 * num2;
+            const tStr = total.toString();
+            for(let i=0; i<tStr.length; i++) {
+                answers.result[tStr.length - 1 - i] = parseInt(tStr[i]);
+            }
+        }
+    </script>
+</body>
+</html>
